@@ -12,8 +12,18 @@ public class Test : MonoBehaviour
     public float groundCheckRadius = 0.15f;
     public LayerMask groundLayer;
 
-    private Rigidbody2D rb;
+    [Header("LEDGE CLIMB")]
+    public Transform wallCheck;
+    public Transform ledgeCheck;
+    public float checkRadius = 0.1f;
+    public float climbDuration = 0.25f;
+
     private bool isGrounded;
+    private bool isClimbingLedge;
+    private Vector2 climbStartPos;
+    private Vector2 climbEndPos;
+
+    private Rigidbody2D rb;
     private float inputX;
     private bool isRunning;
 
@@ -32,6 +42,8 @@ public class Test : MonoBehaviour
 
     void Update()
     {
+        if (isClimbingLedge) return;
+
         // Get inputs
         inputX = playerInputActions.Player.Move.ReadValue<Vector2>().x;
         isRunning = playerInputActions.Player.Run.triggered;
@@ -46,6 +58,8 @@ public class Test : MonoBehaviour
     void FixedUpdate()
     {
         CheckGround();
+
+        if (isClimbingLedge) return;
 
         // Set movement speed
         float speed = isRunning ? runSpeed : walkSpeed;
@@ -70,6 +84,8 @@ public class Test : MonoBehaviour
             //rb.bodyType = RigidbodyType2D.Dynamic;
             print("moving and should be fine");
         }
+
+        DetectLedge();
     }
 
     void CheckGround()
@@ -77,13 +93,76 @@ public class Test : MonoBehaviour
         isGrounded = Physics2D.OverlapCircle(groundCheck.position, groundCheckRadius, groundLayer);
     }
 
-    // Draw ground check gizmo in editor
+    void DetectLedge()
+    {
+        bool touchingWall = Physics2D.OverlapCircle(wallCheck.position, checkRadius, groundLayer);
+        bool spaceAbove = !Physics2D.OverlapCircle(ledgeCheck.position, checkRadius, groundLayer);
+
+        // Player must be in air or walking into wall
+        if (touchingWall && spaceAbove && rb.linearVelocityY <= 0f)
+        {
+            StartLedgeClimb();
+        }
+    }
+
+    void StartLedgeClimb()
+    {
+        isClimbingLedge = true;
+
+        rb.linearVelocity = Vector2.zero;
+        rb.gravityScale = 0;
+
+        // Start point = player’s current pos
+        climbStartPos = transform.position;
+
+        // End point = ledgeCheck position
+        // Move player slightly forward & up
+        float direction = transform.localScale.x;
+        climbEndPos = new Vector2(
+            ledgeCheck.position.x + (0.2f * direction),
+            ledgeCheck.position.y + 0.2f
+        );
+
+        // Begin coroutine
+        StartCoroutine(DoLedgeClimb());
+    }
+
+    System.Collections.IEnumerator DoLedgeClimb()
+    {
+        float t = 0f;
+
+        while (t < climbDuration)
+        {
+            t += Time.deltaTime;
+            float p = t / climbDuration;
+
+            transform.position = Vector2.Lerp(climbStartPos, climbEndPos, p);
+            yield return null;
+        }
+
+        rb.gravityScale = 3f; // restore gravity (match your settings)
+        isClimbingLedge = false;
+    }
+
+    // Gizmos
     private void OnDrawGizmosSelected()
     {
         if (groundCheck != null)
         {
             Gizmos.color = Color.yellow;
             Gizmos.DrawWireSphere(groundCheck.position, groundCheckRadius);
+        }
+
+        if (wallCheck != null)
+        {
+            Gizmos.color = Color.red;
+            Gizmos.DrawWireSphere(wallCheck.position, checkRadius);
+        }
+
+        if (ledgeCheck != null)
+        {
+            Gizmos.color = Color.green;
+            Gizmos.DrawWireSphere(ledgeCheck.position, checkRadius);
         }
     }
 }
